@@ -1,194 +1,148 @@
 package com.example.batterydisplay;
 
 import android.app.Activity;
-import android.os.Bundle;
-import android.os.BatteryManager;
-import android.os.Handler;
-import android.os.Looper;
-import android.content.Intent;
-import android.content.IntentFilter;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.view.Gravity;
-import android.view.Window;
-import android.view.WindowManager;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.TextView;
-
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import android.content.*;
+import android.content.res.ColorStateList;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
-
-    private TextView batteryText;
-    private TextView timeText;
-    private TextView chargeText;
-    private TextView batteryIconText;
-
-    private final Handler handler = new Handler(Looper.getMainLooper());
-
-    private final Runnable updater = new Runnable() {
-        @Override
-        public void run() {
-            updateDisplay();
-            handler.postDelayed(this, 1000);
+    private Dial dial;
+    private boolean greek;
+    private final BroadcastReceiver receiver = new BroadcastReceiver() {
+        public void onReceive(Context context, Intent i) {
+            int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
+            int scale = i.getIntExtra(BatteryManager.EXTRA_SCALE,-1);
+            int percent = level >= 0 && level <= scale && scale > 0
+                    ? Math.round(100f * level / scale) : -1;
+            String label;
+            switch (i.getIntExtra(BatteryManager.EXTRA_STATUS,-1)) {
+                case BatteryManager.BATTERY_STATUS_FULL:
+                    label = greek ? "Πλήρης φόρτιση" : "Fully charged"; break;
+                case BatteryManager.BATTERY_STATUS_CHARGING:
+                    label = greek ? "Φορτίζει" : "Charging"; break;
+                case BatteryManager.BATTERY_STATUS_DISCHARGING:
+                case BatteryManager.BATTERY_STATUS_NOT_CHARGING:
+                    label = greek ? "Δεν φορτίζει" : "Not charging"; break;
+                default: label = greek ? "Άγνωστη κατάσταση" : "Status unknown";
+            }
+            dial.update(percent,label);
         }
     };
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        greek = "el".equals(Locale.getDefault().getLanguage());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-
-        Window window = getWindow();
-        window.setStatusBarColor(Color.BLACK);
-        window.setNavigationBarColor(Color.BLACK);
-
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
         root.setBackgroundColor(Color.BLACK);
-        root.setPadding(24, 24, 24, 24);
+        root.setFitsSystemWindows(true);
 
-        TextView titleText = new TextView(this);
-        titleText.setText("BATTERY DISPLAY");
-        titleText.setTextSize(24);
-        titleText.setGravity(Gravity.CENTER);
-        titleText.setTextColor(Color.WHITE);
-        titleText.setTypeface(Typeface.DEFAULT_BOLD);
-        titleText.setLetterSpacing(0.08f);
+        TextClock clock = new TextClock(this);
+        clock.setFormat12Hour("HH:mm:ss");
+        clock.setFormat24Hour("HH:mm:ss");
+        clock.setTextColor(0xfff0f3f6);
+        clock.setTextSize(40);
+        clock.setTypeface(Typeface.create("sans-serif-light",0));
+        clock.setFontFeatureSettings("tnum");
+        clock.setGravity(Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM);
+        root.addView(clock, new LinearLayout.LayoutParams(-1,0,22));
 
-        LinearLayout batteryRow = new LinearLayout(this);
-        batteryRow.setOrientation(LinearLayout.HORIZONTAL);
-        batteryRow.setGravity(Gravity.CENTER);
+        dial = new Dial();
+        dial.update(-1, greek ? "Άγνωστη κατάσταση" : "Status unknown");
+        root.addView(dial, new LinearLayout.LayoutParams(-1,0,56));
 
-        batteryIconText = new TextView(this);
-        batteryIconText.setText("🔋");
-        batteryIconText.setTextSize(42);
-        batteryIconText.setGravity(Gravity.CENTER);
-        batteryIconText.setTextColor(Color.WHITE);
-        batteryIconText.setTypeface(Typeface.DEFAULT_BOLD);
-        batteryIconText.setPadding(0, 0, 18, 0);
-
-        batteryText = new TextView(this);
-        batteryText.setTextSize(96);
-        batteryText.setGravity(Gravity.CENTER);
-        batteryText.setTextColor(Color.WHITE);
-        batteryText.setTypeface(Typeface.DEFAULT_BOLD);
-
-        batteryRow.addView(batteryIconText);
-        batteryRow.addView(batteryText);
-
-        timeText = new TextView(this);
-        timeText.setTextSize(34);
-        timeText.setGravity(Gravity.CENTER);
-        timeText.setTextColor(Color.WHITE);
-        timeText.setPadding(0, 18, 0, 8);
-
-        chargeText = new TextView(this);
-        chargeText.setTextSize(32);
-        chargeText.setGravity(Gravity.CENTER);
-        chargeText.setTextColor(Color.WHITE);
-        chargeText.setTypeface(Typeface.DEFAULT_BOLD);
-        chargeText.setPadding(0, 8, 0, 28);
-
-        Button exitButton = new Button(this);
-        exitButton.setText("✕ EXIT");
-        exitButton.setTextSize(18);
-        exitButton.setTextColor(Color.WHITE);
-        exitButton.setTypeface(Typeface.DEFAULT_BOLD);
-        exitButton.setAllCaps(false);
-        exitButton.setPadding(36, 12, 36, 12);
-        exitButton.setBackground(makeExitButtonBackground());
-        exitButton.setOnClickListener(v -> finishAndRemoveTask());
-
-        root.addView(titleText);
-        root.addView(batteryRow);
-        root.addView(timeText);
-        root.addView(chargeText);
-        root.addView(exitButton);
-
+        FrameLayout bottom = new FrameLayout(this);
+        Button exit = new Button(this);
+        exit.setAllCaps(false);
+        exit.setText(greek ? "Έξοδος" : "Exit");
+        exit.setTextSize(17);
+        exit.setTextColor(0xffedf1f5);
+        exit.setOnClickListener(v -> finishAndRemoveTask());
+        GradientDrawable pill = new GradientDrawable();
+        pill.setColor(0xff17191c);
+        pill.setCornerRadius(dp(32));
+        pill.setStroke(dp(1),0xff34383e);
+        exit.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),pill,null));
+        bottom.addView(exit,new FrameLayout.LayoutParams(dp(148),dp(54),Gravity.CENTER));
+        root.addView(bottom,new LinearLayout.LayoutParams(-1,0,22));
         setContentView(root);
     }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        updater.run();
+    @Override protected void onStart() {
+        super.onStart();
+        registerReceiver(receiver,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+    }
+    @Override protected void onStop() {
+        unregisterReceiver(receiver);
+        super.onStop();
     }
 
-    @Override
-    protected void onPause() {
-        super.onPause();
-        handler.removeCallbacks(updater);
-    }
-
-    private void updateDisplay() {
-        Intent batteryStatus = registerReceiver(
-                null,
-                new IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        );
-
-        if (batteryStatus == null) {
-            batteryText.setText("--%");
-            batteryText.setTextColor(Color.WHITE);
-            timeText.setText("🕒 --:--:--");
-            timeText.setTextColor(Color.WHITE);
-            chargeText.setText("⚡ CHARGE UNKNOWN");
-            chargeText.setTextColor(Color.RED);
-            return;
+    private class Dial extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Typeface digits = Typeface.create("sans-serif-medium",0);
+        private int value;
+        private String number, status;
+        Dial() { super(MainActivity.this); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES); }
+        void update(int percent, String label) {
+            value = percent;
+            number = value < 0 ? "—" : Integer.toString(value);
+            status = label;
+            setContentDescription(number + "%, " + status);
+            invalidate();
         }
-
-        int level = batteryStatus.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-        int scale = batteryStatus.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
-
-        int percent = 0;
-        if (level >= 0 && scale > 0) {
-            percent = Math.round((level * 100f) / scale);
-        }
-
-        int status = batteryStatus.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
-
-        boolean charging =
-                status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                status == BatteryManager.BATTERY_STATUS_FULL;
-
-        batteryText.setText(percent + "%");
-        batteryText.setTextColor(getBatteryColor(percent));
-
-        timeText.setText(
-                "🕒 " + new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date())
-        );
-        timeText.setTextColor(Color.WHITE);
-
-        if (charging) {
-            chargeText.setText("⚡ CHARGE ON");
-            chargeText.setTextColor(Color.WHITE);
-        } else {
-            chargeText.setText("⚡ CHARGE OFF");
-            chargeText.setTextColor(Color.RED);
-        }
-    }
-
-    private GradientDrawable makeExitButtonBackground() {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(Color.rgb(40, 40, 40));
-        shape.setCornerRadius(28f);
-        shape.setStroke(2, Color.WHITE);
-        return shape;
-    }
-
-    private int getBatteryColor(int percent) {
-        if (percent < 20) {
-            return Color.RED;
-        } else if (percent < 70) {
-            return Color.YELLOW;
-        } else {
-            return Color.GREEN;
+        @Override protected void onDraw(Canvas c) {
+            super.onDraw(c);
+            float unit = Math.min(getWidth(), getHeight()) / 400f;
+            c.save();
+            c.translate(getWidth()/2f,getHeight()/2f);
+            c.scale(unit,unit);
+            int color = value < 0 ? 0xffc7cbd0 : value < 20 ? 0xffff686e :
+                    value < 70 ? 0xffffce52 : 0xff56e6b1;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(10);
+            p.setColor(0xff202427);
+            c.drawCircle(0,0,174,p);
+            p.setColor(color);
+            if(value > 0) c.drawArc(-174,-174,174,174,-90,value*3.6f,false,p);
+            p.setStrokeWidth(2);
+            for(int i=0;i<100;i++) {
+                p.setColor(i < value ? color : 0xff393d41);
+                c.drawLine(0,-158,0,i%5==0 ? -148 : -154,p);
+                c.rotate(3.6f);
+            }
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(color);
+            p.setTypeface(digits);
+            p.setLetterSpacing(-0.045f);
+            p.setTextAlign(Paint.Align.LEFT);
+            p.setTextSize(130);
+            float size = Math.min(130,130*186/p.measureText(number));
+            p.setTextSize(size);
+            float w = p.measureText(number);
+            p.setTextSize(42);
+            float x = -(w+6+p.measureText("%"))/2;
+            p.setTextSize(size);
+            float baseline = -14 + size*0.35f;
+            c.drawText(number,x,baseline,p);
+            p.setTextSize(42);
+            c.drawText("%",x+w+6,baseline,p);
+            p.setLetterSpacing(0);
+            p.setTypeface(Typeface.DEFAULT);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setColor(0xffe2e6eb);
+            p.setTextSize(24);
+            p.setTextSize(Math.min(24,24*216/p.measureText(status)));
+            c.drawText(status,0,85,p);
+            c.restore();
         }
     }
 }

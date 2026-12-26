@@ -3,7 +3,7 @@ name: Android CI
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ battery-modern ]
 
 permissions:
   contents: write
@@ -47,9 +47,9 @@ jobs:
       - name: Commit APK to repository
         run: |
           mkdir -p apk
-          cp app/build/outputs/apk/debug/app-debug.apk apk/app-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk apk/BatteryModern.apk
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add apk/app-debug.apk
+          git add apk/BatteryModern.apk
           git commit -m "Update debug APK [skip ci]" || echo "No APK changes to commit"
           git push

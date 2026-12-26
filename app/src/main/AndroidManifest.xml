@@ -2,11 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
         android:theme="@style/AppTheme"
-        android:label="Battery Display"
+        android:label="Battery Modern"
         android:allowBackup="false"
         android:supportsRtl="true">
         <activity
-            android:name=".MainActivity"
+            android:name="com.example.batterydisplay.MainActivity"
             android:screenOrientation="portrait"
             android:exported="true">
             <intent-filter>
